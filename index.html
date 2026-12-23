@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="住まいの収支">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffffff">
+<title>住まいの収支</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<style>
+  :root { --fg:#37352f; --sub:#787774; --line:#e9e9e7; --bg:#fff; --soft:#f7f6f3; --red:#e03e3e; --blue:#2383e2; --green:#0f7b6c; --amber:#d9730d; --greenbg:#edf3ec; --redbg:#fdebec; --amberbg:#fbf3db; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif; color:var(--fg); background:var(--bg); font-size:16px; line-height:1.55; }
+  header { position:sticky; top:0; background:rgba(255,255,255,.95); backdrop-filter:blur(8px); border-bottom:1px solid var(--line);
+    padding:calc(env(safe-area-inset-top) + 10px) 16px 10px; display:flex; align-items:center; gap:8px; z-index:5; }
+  header h1 { font-size:18px; margin:0; flex:1; }
+  header select { font:inherit; font-size:15px; border:1px solid var(--line); border-radius:8px; padding:6px 8px; background:#fff; max-width:45vw; }
+  button { font:inherit; color:inherit; background:none; border:1px solid var(--line); border-radius:8px; padding:8px 12px; cursor:pointer; }
+  button.primary { background:var(--fg); color:#fff; border-color:var(--fg); }
+  button.link { border:none; padding:0; color:var(--blue); font-size:14px; }
+  button.del { border:none; color:var(--sub); padding:4px 6px; font-size:18px; }
+  button:disabled { opacity:.4; }
+  main { padding:16px; padding-bottom:calc(env(safe-area-inset-bottom) + 60px); max-width:760px; margin:0 auto; }
+  .hidden { display:none !important; }
+  .hint { color:var(--sub); font-size:13px; line-height:1.6; }
+  input, select.f { font-size:16px; width:100%; font-family:inherit; border:1px solid var(--line); border-radius:8px; padding:8px 10px; background:#fff; color:inherit; }
+  label { display:block; font-size:12px; color:var(--sub); margin-bottom:2px; }
+  .err { color:var(--red); font-size:13px; margin-top:8px; }
+  h2 { font-size:16px; margin:28px 0 10px; display:flex; align-items:center; gap:8px; }
+  h2 .sp { flex:1; }
+  .tabs { display:flex; gap:6px; overflow-x:auto; margin:4px 0 12px; }
+  .tabs button { white-space:nowrap; border-radius:999px; padding:6px 14px; font-size:14px; }
+  .tabs button.on { background:var(--fg); color:#fff; border-color:var(--fg); }
+  .card { border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; }
+  .card .top { display:flex; gap:8px; align-items:center; margin-bottom:8px; }
+  .card .top input { font-weight:600; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:8px; }
+  .row2 { display:flex; gap:6px; align-items:end; margin-top:6px; }
+  .row2 > div { flex:1; }
+  .chk { display:flex; align-items:center; gap:6px; font-size:14px; color:var(--fg); margin-top:8px; }
+  .chk input { width:auto; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:8px; }
+  .kpi { background:var(--soft); border-radius:12px; padding:10px 12px; }
+  .kpi .t { font-size:12px; color:var(--sub); }
+  .kpi b { display:block; font-size:20px; font-variant-numeric:tabular-nums; }
+  .kpi .s { font-size:13px; color:var(--amber); font-variant-numeric:tabular-nums; }
+  .neg { color:var(--red); } .pos { color:var(--green); }
+  .chartbox { position:relative; height:260px; margin:6px 0 4px; }
+  .scen { background:var(--amberbg); border-radius:12px; padding:12px; }
+  .scen .grid { margin-top:8px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; font-variant-numeric:tabular-nums; }
+  th, td { border-bottom:1px solid var(--line); padding:5px 6px; text-align:right; white-space:nowrap; }
+  th:first-child, td:first-child { text-align:left; }
+  thead th { color:var(--sub); font-weight:normal; position:sticky; top:0; background:#fff; }
+  .tablewrap { overflow:auto; max-height:420px; border:1px solid var(--line); border-radius:10px; }
+  .login { max-width:360px; margin:12vh auto 0; padding:0 20px; }
+  .login input { margin-bottom:10px; }
+  #toast { position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 20px); transform:translateX(-50%); background:var(--fg); color:#fff; padding:10px 16px; border-radius:10px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:20; max-width:90vw; }
+  #toast.on { opacity:1; }
+  .saveline { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+</style>
+</head>
+<body>
+
+<div id="login" class="login hidden">
+  <h1 style="font-size:22px">住まいの収支</h1>
+  <p class="hint">住宅ローン・ほかの借入・家賃収入・修繕費をまとめて、何十年先までのお金の流れを見るアプリです。</p>
+  <form id="loginForm">
+    <input id="lEmail" type="email" placeholder="メールアドレス" autocomplete="username" required>
+    <input id="lPass" type="password" placeholder="パスワード" autocomplete="current-password" required>
+    <button id="lBtn" class="primary" style="width:100%">ログイン</button>
+    <div id="lMsg" class="err"></div>
+  </form>
+  <p style="margin-top:20px"><button class="link" id="guest">ログインせずに試算だけする（この端末にだけ保存）</button></p>
+</div>
+
+<div id="app" class="hidden">
+<header>
+  <h1>住まいの収支</h1>
+  <select id="planSel" aria-label="案"></select>
+  <button id="menuBtn" style="padding:6px 10px">…</button>
+</header>
+<main>
+  <div class="tabs" id="tabs">
+    <button data-tab="result" class="on">結果</button>
+    <button data-tab="loans">借入</button>
+    <button data-tab="rent">家賃収入</button>
+    <button data-tab="cost">修繕費・経費</button>
+    <button data-tab="life">手取り・手元資金</button>
+    <button data-tab="compare">案の比較</button>
+  </div>
+
+  <!-- 結果 -->
+  <section data-pane="result">
+    <div class="scen">
+      <label class="chk" style="margin:0"><input type="checkbox" id="scOn"> <b>もしも</b>を試す（点線で重ねて表示）</label>
+      <div class="grid" id="scBox">
+        <div><label>金利の上乗せ（%）</label><input data-sc="rateUp" type="number" step="0.1" inputmode="decimal"></div>
+        <div><label>何年目から</label><input data-sc="rateFrom" type="number" step="1" inputmode="numeric"></div>
+        <div><label>空室にする部屋</label><select class="f" data-sc="vacRoom" id="scRoom"></select></div>
+        <div><label>空室が何年目から</label><input data-sc="vacFrom" type="number" step="1" inputmode="numeric"></div>
+        <div><label>空室の年数</label><input data-sc="vacYears" type="number" step="1" inputmode="numeric"></div>
+        <div><label>家賃の下落を追加（%/年）</label><input data-sc="rentDrop" type="number" step="0.1" inputmode="decimal"></div>
+      </div>
+      <div class="hint" style="margin-top:6px">金利の上乗せは「変動」にチェックした借入だけにかかります。</div>
+    </div>
+    <h2>まとめ</h2>
+    <div class="kpis" id="kpis"></div>
+    <div id="emptyMsg" class="hint" style="margin-top:10px"></div>
+    <h2>年ごとの収支（万円）</h2>
+    <div class="chartbox"><canvas id="c1"></canvas></div>
+    <div class="hint">収支＝家賃収入（管理費を引いた額）−ローン返済−修繕費・経費。手取りと生活費を入れた場合はそれも含みます。</div>
+    <h2>ローン残高と手元資金（万円）</h2>
+    <div class="chartbox"><canvas id="c2"></canvas></div>
+    <h2>年ごとの表（万円）</h2>
+    <div class="tablewrap"><table id="tbl"></table></div>
+  </section>
+
+  <!-- 借入 -->
+  <section data-pane="loans" class="hidden">
+    <div class="grid">
+      <div><label>試算を始める年</label><input data-p="startYear" type="number" step="1" inputmode="numeric"></div>
+      <div><label>何年分見るか</label><input data-p="years" type="number" step="1" inputmode="numeric"></div>
+    </div>
+    <h2>借入<span class="sp"></span><button class="link" id="addLoan">＋ 借入を足す</button></h2>
+    <p class="hint">住宅ローン（ペアローンなら1本ずつ）、車のローン、奨学金など。金額は万円で入れます。</p>
+    <div id="loanList"></div>
+  </section>
+
+  <!-- 家賃 -->
+  <section data-pane="rent" class="hidden">
+    <h2>貸す部屋<span class="sp"></span><button class="link" id="addRoom">＋ 部屋を足す</button></h2>
+    <p class="hint">家賃は1部屋の月額（万円）。入居率は1年を通して埋まっている割合の見込みです。</p>
+    <div id="roomList"></div>
+    <div class="grid" style="margin-top:10px">
+      <div><label>家賃の下がり方（%/年）</label><input data-p="rentDrop" type="number" step="0.1" inputmode="decimal"></div>
+      <div><label>管理委託費（家賃の%）</label><input data-p="mgmt" type="number" step="0.1" inputmode="decimal"></div>
+      <div><label>家賃収入が始まる年</label><input data-p="rentStart" type="number" step="1" inputmode="numeric"></div>
+    </div>
+  </section>
+
+  <!-- 経費 -->
+  <section data-pane="cost" class="hidden">
+    <h2>毎年かかるもの（万円/年）</h2>
+    <div class="grid">
+      <div><label>固定資産税・都市計画税</label><input data-p="tax" type="number" step="0.1" inputmode="decimal"></div>
+      <div><label>火災・地震保険</label><input data-p="ins" type="number" step="0.1" inputmode="decimal"></div>
+      <div><label>小さな修繕・原状回復</label><input data-p="repair" type="number" step="0.1" inputmode="decimal"></div>
+      <div><label>そのほか（共用部の電気など）</label><input data-p="other" type="number" step="0.1" inputmode="decimal"></div>
+    </div>
+    <h2>大きな修繕（その年だけ）<span class="sp"></span><button class="link" id="addBig">＋ 足す</button></h2>
+    <p class="hint">外壁・屋根の塗り替え、給湯器や設備の交換など。年は「試算を始めてから何年目か」です。</p>
+    <div id="bigList"></div>
+  </section>
+
+  <!-- 手取り -->
+  <section data-pane="life" class="hidden">
+    <p class="hint">入れなくても動きます。入れると、給与も含めた家計全体の手元資金の推移になります。</p>
+    <div class="grid">
+      <div><label>今の手元資金（万円）</label><input data-p="cash0" type="number" step="1" inputmode="decimal"></div>
+      <div><label>世帯の手取り（万円/月）</label><input data-p="takehome" type="number" step="0.1" inputmode="decimal"></div>
+      <div><label>ボーナス手取り（万円/年）</label><input data-p="bonus" type="number" step="1" inputmode="decimal"></div>
+      <div><label>住まい以外の生活費（万円/月）</label><input data-p="living" type="number" step="0.1" inputmode="decimal"></div>
+    </div>
+  </section>
+
+  <!-- 比較 -->
+  <section data-pane="compare" class="hidden">
+    <p class="hint">保存した案を同じ物差しで並べます（「もしも」は入れない状態の数字）。</p>
+    <div class="tablewrap"><table id="cmp"></table></div>
+  </section>
+
+  <div class="saveline">
+    <button class="primary" id="saveBtn">この案を保存</button>
+    <span class="hint" id="saveState"></span>
+  </div>
+</main>
+</div>
+
+<dialog id="menu" style="border:none;border-radius:14px;padding:16px;max-width:340px;width:90vw">
+  <div style="display:flex;flex-direction:column;gap:8px">
+    <label>案の名前</label><input id="planName">
+    <button id="mNew">新しい案を作る</button>
+    <button id="mCopy">この案をコピーして新しい案に</button>
+    <button id="mDel" style="color:var(--red)">この案を消す</button>
+    <div class="hint" id="mWho"></div>
+    <button id="mLogout">ログアウト</button>
+    <button id="mClose" class="primary">閉じる</button>
+  </div>
+</dialog>
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SB_URL = "https://oqtyorwlrnrcyjxiassg.supabase.co";
+const FN = SB_URL + "/functions/v1/moneyflow";
+const sb = supabase.createClient(SB_URL, "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ");
+const $ = id => document.getElementById(id);
+const LS = "moneyflow.plans.v1";
+let mode = "guest"; // guest | user
+let plans = [];     // [{id, name, data}]
+let cur = 0;
+let dirty = false;
+const sc = { on:false, rateUp:1, rateFrom:6, vacRoom:"all", vacFrom:3, vacYears:2, rentDrop:0 };
+
+function toast(t, ms = 2200) { const e = $("toast"); e.textContent = t; e.classList.add("on"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("on"), ms); }
+const num = v => { const n = parseFloat(v); return isFinite(n) ? n : 0; };
+const has = v => v !== null && v !== undefined && v !== "" && isFinite(parseFloat(v));
+const uid = () => Math.random().toString(36).slice(2, 10);
+
+function newPlan(name) {
+  const y = new Date().getFullYear() + 1;
+  return { name: name || "案1", startYear: y, years: 35,
+    loans: [{ id: uid(), name: "住宅ローン", amount: "", years: 35, rate: "", method: "annuity", start: y, floating: true, steps: [] }],
+    rooms: [], rentDrop: "", mgmt: "", rentStart: y,
+    tax: "", ins: "", repair: "", other: "", big: [],
+    cash0: "", takehome: "", bonus: "", living: "" };
+}
+const P = () => plans[cur].data;
+
+// ───────── 計算 ─────────
+function rateAt(L, loanYear, planYear, s) {
+  let r = num(L.rate);
+  for (const st of [...(L.steps || [])].sort((a, b) => num(a.year) - num(b.year))) if (has(st.year) && has(st.rate) && loanYear >= num(st.year)) r = num(st.rate);
+  if (s && s.on && L.floating && planYear >= num(s.rateFrom)) r += num(s.rateUp);
+  return Math.max(r, 0);
+}
+function simLoan(L, p, s, Y) {
+  const n = Math.round(num(L.years) * 12), A = num(L.amount) * 10000;
+  const pay = new Array(Y).fill(0), int = new Array(Y).fill(0), bal = new Array(Y).fill(0);
+  let total = 0, totalInt = 0, first = 0;
+  if (!n || !A) return { pay, int, bal, total, totalInt, first };
+  const off = (Math.round(num(L.start) || num(p.startYear)) - num(p.startYear)) * 12;
+  let b = A, pmt = null, curR = null; const pr = A / n;
+  for (let y = 0; y < Y; y++) if (y * 12 >= off) bal[y] = A; // 借りた年から残高あり
+  for (let m = 0; m < n && b > 0.5; m++) {
+    const idx = Math.floor((off + m) / 12);
+    const r = rateAt(L, Math.floor(m / 12) + 1, idx + 1, s), mr = r / 1200;
+    const i = b * mr;
+    let prin;
+    if (L.method === "principal") prin = Math.min(pr, b);
+    else {
+      if (pmt === null || r !== curR) { curR = r; const rem = n - m; pmt = mr ? b * mr / (1 - Math.pow(1 + mr, -rem)) : b / rem; }
+      prin = Math.min(pmt - i, b);
+    }
+    const payment = prin + i;
+    if (m === 0) first = payment;
+    b -= prin; total += payment; totalInt += i;
+    if (idx >= 0 && idx < Y) { pay[idx] += payment; int[idx] += i; bal[idx] = b; }
+  }
+  for (let y = 0; y < Y; y++) if ((y + 1) * 12 > off + n) bal[y] = 0;
+  return { pay, int, bal, total, totalInt, first };
+}
+function simulate(p, s) {
+  const Y = Math.max(1, Math.min(60, Math.round(num(p.years)) || 35)), sy = num(p.startYear);
+  const loans = p.loans.map(L => simLoan(L, p, s, Y));
+  const rows = [];
+  let cash = num(p.cash0) * 10000;
+  const life = has(p.takehome) || has(p.living) || has(p.bonus) || has(p.cash0);
+  const rentFrom = Math.max(0, (num(p.rentStart) || sy) - sy);
+  for (let y = 0; y < Y; y++) {
+    let rent = 0;
+    if (y >= rentFrom) p.rooms.forEach((R, k) => {
+      const drop = num(p.rentDrop) + (s && s.on ? num(s.rentDrop) : 0);
+      let v = num(R.rent) * 10000 * 12 * (has(R.occ) ? num(R.occ) / 100 : 1) * Math.pow(1 - drop / 100, y - rentFrom);
+      if (s && s.on && (s.vacRoom === "all" || s.vacRoom === R.id) && y + 1 >= num(s.vacFrom) && y + 1 < num(s.vacFrom) + num(s.vacYears)) v = 0;
+      rent += Math.max(v, 0);
+    });
+    const mgmt = rent * num(p.mgmt) / 100;
+    const pay = loans.reduce((a, l) => a + l.pay[y], 0), int = loans.reduce((a, l) => a + l.int[y], 0), bal = loans.reduce((a, l) => a + l.bal[y], 0);
+    let cost = (num(p.tax) + num(p.ins) + num(p.repair) + num(p.other)) * 10000 + mgmt;
+    for (const B of p.big) if (Math.round(num(B.year)) === y + 1) cost += num(B.amount) * 10000;
+    const home = rent - pay - cost;
+    const income = (num(p.takehome) * 12 + num(p.bonus)) * 10000, living = num(p.living) * 12 * 10000;
+    const net = home + income - living;
+    cash += net;
+    rows.push({ year: sy + y, n: y + 1, rent, pay, int, cost, home, income, living, net, bal, cash });
+  }
+  const total = loans.reduce((a, l) => a + l.total, 0), totalInt = loans.reduce((a, l) => a + l.totalInt, 0);
+  const firstMonth = loans.reduce((a, l, i) => a + ((num(p.loans[i].start) || sy) === sy ? l.first : 0), 0);
+  return { rows, total, totalInt, firstMonth, life, Y };
+}
+
+// ───────── 表示 ─────────
+const man = v => (Math.round(v / 1000) / 10).toLocaleString("ja-JP", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const yen = v => Math.round(v).toLocaleString("ja-JP") + "円";
+const cls = v => v < -0.5 ? "neg" : "";
+let ch1, ch2;
+function kpi(t, base, alt, fmt, colored, note) {
+  const c = colored ? cls(base) : "";
+  return `<div class="kpi"><div class="t">${t}</div><b class="${c}">${fmt(base)}</b>${alt !== null && alt !== undefined ? `<div class="s">もしも: ${fmt(alt)}</div>` : ""}${note ? `<div class="hint">${note}</div>` : ""}</div>`;
+}
+function render() {
+  const p = P();
+  const A = simulate(p, null), B = sc.on ? simulate(p, sc) : null;
+  const r1 = A.rows[0], b1 = B && B.rows[0];
+  const worst = R => R.rows.reduce((w, r) => (r.net < w.net ? r : w), R.rows[0]);
+  const wA = worst(A), wB = B && worst(B);
+  const last = R => R.rows[R.rows.length - 1];
+  const sum = (R, k) => R.rows.reduce((a, r) => a + r[k], 0);
+  let h = "";
+  h += kpi("1年目の毎月の返済（合計）", A.firstMonth, B && B.firstMonth, yen);
+  h += kpi("総返済額（全期間）", A.total, B && B.total, v => man(v) + "万円");
+  h += kpi("うち利息", A.totalInt, B && B.totalInt, v => man(v) + "万円");
+  h += kpi("1年目の家賃収入（月）", r1.rent / 12, b1 && b1.rent / 12, yen);
+  h += kpi("1年目の住まいの収支（月）", r1.home / 12, b1 && b1.home / 12, yen, true);
+  h += kpi(`${A.Y}年の住まいの収支の合計`, sum(A, "home"), B && sum(B, "home"), v => man(v) + "万円", true);
+  h += kpi("いちばん苦しい年の収支", wA.net, wB && wB.net, v => man(v) + "万円", true, `${wA.year}年${wB ? `（もしも ${wB.year}年）` : ""}`);
+  if (A.life) h += kpi(`${last(A).year}年末の手元資金`, last(A).cash, B && last(B).cash, v => man(v) + "万円", true);
+  $("kpis").innerHTML = h;
+  const empty = !p.loans.some(L => has(L.amount)) && !p.rooms.some(R => has(R.rent));
+  $("emptyMsg").textContent = empty ? "「借入」と「家賃収入」のタブで金額を入れると、ここに結果が出ます。" : "";
+
+  const labels = A.rows.map(r => r.year);
+  const ds1 = [{ type: "bar", label: "収支", data: A.rows.map(r => r.net / 10000), backgroundColor: A.rows.map(r => r.net < 0 ? "#e03e3e99" : "#0f7b6c99") }];
+  if (B) ds1.push({ type: "line", label: "もしも", data: B.rows.map(r => r.net / 10000), borderColor: "#d9730d", borderDash: [5, 4], pointRadius: 0, borderWidth: 2 });
+  const ds2 = [{ label: "ローン残高", data: A.rows.map(r => r.bal / 10000), borderColor: "#2383e2", pointRadius: 0, borderWidth: 2 }];
+  if (A.life) ds2.push({ label: "手元資金", data: A.rows.map(r => r.cash / 10000), borderColor: "#0f7b6c", pointRadius: 0, borderWidth: 2 });
+  else ds2.push({ label: "住まいの収支の累計", data: cumul(A.rows.map(r => r.home)), borderColor: "#0f7b6c", pointRadius: 0, borderWidth: 2 });
+  if (B) {
+    ds2.push({ label: "ローン残高（もしも）", data: B.rows.map(r => r.bal / 10000), borderColor: "#2383e2", borderDash: [5, 4], pointRadius: 0, borderWidth: 2 });
+    ds2.push({ label: (B.life ? "手元資金" : "累計") + "（もしも）", data: B.life ? B.rows.map(r => r.cash / 10000) : cumul(B.rows.map(r => r.home)), borderColor: "#d9730d", borderDash: [5, 4], pointRadius: 0, borderWidth: 2 });
+  }
+  const opt = { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
+    plugins: { legend: { labels: { boxWidth: 12, font: { size: 11 } } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${Math.round(c.parsed.y * 10) / 10}万円` } } },
+    scales: { x: { ticks: { font: { size: 10 }, maxRotation: 0, autoSkipPadding: 8 } }, y: { ticks: { font: { size: 10 } } } } };
+  if (window.Chart) {
+    ch1 && ch1.destroy(); ch2 && ch2.destroy();
+    ch1 = new Chart($("c1"), { data: { labels, datasets: ds1 }, options: opt });
+    ch2 = new Chart($("c2"), { type: "line", data: { labels, datasets: ds2 }, options: opt });
+  }
+  const R = B || A;
+  let t = `<thead><tr><th>年</th><th>家賃収入</th><th>返済</th><th>うち利息</th><th>修繕・経費</th><th>住まいの収支</th>${R.life ? "<th>手取り−生活費</th>" : ""}<th>ローン残高</th><th>${R.life ? "手元資金" : "収支の累計"}</th></tr></thead><tbody>`;
+  let acc = 0;
+  for (const r of R.rows) { acc += r.home;
+    t += `<tr><td>${r.year}（${r.n}）</td><td>${man(r.rent)}</td><td>${man(r.pay)}</td><td>${man(r.int)}</td><td>${man(r.cost)}</td><td class="${cls(r.home)}">${man(r.home)}</td>${R.life ? `<td>${man(r.income - r.living)}</td>` : ""}<td>${man(r.bal)}</td><td class="${cls(R.life ? r.cash : acc)}">${man(R.life ? r.cash : acc)}</td></tr>`; }
+  $("tbl").innerHTML = t + "</tbody>" + (B ? `<caption class="hint" style="caption-side:top;text-align:left;padding:6px">「もしも」を入れた数字です</caption>` : "");
+  renderCompare();
+}
+function cumul(a) { let s = 0; return a.map(v => (s += v) / 10000); }
+function renderCompare() {
+  let t = "<thead><tr><th>案</th><th>毎月の返済</th><th>総返済</th><th>利息</th><th>家賃（月）</th><th>1年目収支（月）</th><th>収支の合計</th></tr></thead><tbody>";
+  for (const pl of plans) { const R = simulate(pl.data, null), r = R.rows[0], tot = R.rows.reduce((a, x) => a + x.home, 0);
+    t += `<tr><td>${esc(pl.name)}</td><td>${yen(R.firstMonth)}</td><td>${man(R.total)}万</td><td>${man(R.totalInt)}万</td><td>${yen(r.rent / 12)}</td><td class="${cls(r.home)}">${yen(r.home / 12)}</td><td class="${cls(tot)}">${man(tot)}万</td></tr>`; }
+  $("cmp").innerHTML = t + "</tbody>";
+}
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// ───────── 入力欄 ─────────
+function field(label, path, val, type = "number", step = "any") {
+  return `<div><label>${label}</label><input data-k="${path}" type="${type}" step="${step}" inputmode="decimal" value="${esc(val)}"></div>`;
+}
+function renderForms() {
+  const p = P();
+  document.querySelectorAll("[data-p]").forEach(e => e.value = p[e.dataset.p] ?? "");
+  $("loanList").innerHTML = p.loans.map((L, i) => `
+    <div class="card">
+      <div class="top"><input data-k="loans.${i}.name" value="${esc(L.name)}" type="text"><button class="del" data-del="loans.${i}" title="消す">×</button></div>
+      <div class="grid">
+        ${field("借入額（万円）", `loans.${i}.amount`, L.amount)}
+        ${field("年数", `loans.${i}.years`, L.years)}
+        ${field("金利（%）", `loans.${i}.rate`, L.rate)}
+        ${field("借りる年", `loans.${i}.start`, L.start)}
+        <div><label>返し方</label><select class="f" data-k="loans.${i}.method">
+          <option value="annuity" ${L.method !== "principal" ? "selected" : ""}>元利均等（毎月同じ額）</option>
+          <option value="principal" ${L.method === "principal" ? "selected" : ""}>元金均等（だんだん減る）</option></select></div>
+      </div>
+      <label class="chk"><input type="checkbox" data-k="loans.${i}.floating" ${L.floating ? "checked" : ""}> 変動（「もしも」の金利上乗せをかける）</label>
+      <div style="margin-top:8px"><label>途中で金利が変わる予定（固定期間の終わりなど）</label>
+        ${(L.steps || []).map((S, j) => `<div class="row2">${field("何年目から", `loans.${i}.steps.${j}.year`, S.year)}${field("金利（%）", `loans.${i}.steps.${j}.rate`, S.rate)}<button class="del" data-del="loans.${i}.steps.${j}">×</button></div>`).join("")}
+        <button class="link" data-add="loans.${i}.steps" style="margin-top:6px">＋ 金利の変化を足す</button>
+      </div>
+    </div>`).join("") || `<p class="hint">借入はまだありません。</p>`;
+  $("roomList").innerHTML = p.rooms.map((R, i) => `
+    <div class="card"><div class="top"><input data-k="rooms.${i}.name" value="${esc(R.name)}" type="text"><button class="del" data-del="rooms.${i}">×</button></div>
+      <div class="grid">${field("家賃（万円/月）", `rooms.${i}.rent`, R.rent)}${field("入居率（%）", `rooms.${i}.occ`, R.occ)}</div></div>`).join("") || `<p class="hint">貸す部屋はまだありません。</p>`;
+  $("bigList").innerHTML = p.big.map((B, i) => `
+    <div class="card"><div class="top"><input data-k="big.${i}.memo" value="${esc(B.memo)}" type="text" placeholder="内容（例：外壁の塗り替え）"><button class="del" data-del="big.${i}">×</button></div>
+      <div class="grid">${field("何年目", `big.${i}.year`, B.year)}${field("金額（万円）", `big.${i}.amount`, B.amount)}</div></div>`).join("") || `<p class="hint">まだありません。</p>`;
+  $("scRoom").innerHTML = `<option value="all">全部の部屋</option>` + p.rooms.map(R => `<option value="${R.id}">${esc(R.name)}</option>`).join("");
+  if (sc.vacRoom !== "all" && !p.rooms.some(R => R.id === sc.vacRoom)) sc.vacRoom = "all";
+  document.querySelectorAll("[data-sc]").forEach(e => { if (e.type === "checkbox") return; e.value = sc[e.dataset.sc]; });
+  $("scOn").checked = sc.on; $("scBox").style.opacity = sc.on ? 1 : .5;
+  $("planSel").innerHTML = plans.map((pl, i) => `<option value="${i}" ${i === cur ? "selected" : ""}>${esc(pl.name)}</option>`).join("");
+}
+function getPath(path) { const ks = path.split("."); let o = P(); for (let i = 0; i < ks.length - 1; i++) o = o[ks[i]]; return [o, ks[ks.length - 1]]; }
+let rt;
+function changed() { dirty = true; $("saveState").textContent = "保存していない変更があります"; localStorage.setItem(LS + ".draft", JSON.stringify(plans)); clearTimeout(rt); rt = setTimeout(render, 150); }
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.dataset.k) { const [o, k] = getPath(t.dataset.k); o[k] = t.type === "checkbox" ? t.checked : t.value; if (k === "name" && t.dataset.k.startsWith("rooms")) renderFormsSoon(); changed(); }
+  else if (t.dataset.p) { P()[t.dataset.p] = t.value; changed(); }
+  else if (t.dataset.sc) { sc[t.dataset.sc] = t.value; clearTimeout(rt); rt = setTimeout(render, 150); }
+});
+document.addEventListener("change", e => { const t = e.target; if (t.dataset.k && (t.tagName === "SELECT" || t.type === "checkbox")) { const [o, k] = getPath(t.dataset.k); o[k] = t.type === "checkbox" ? t.checked : t.value; changed(); } });
+let rf; function renderFormsSoon() { clearTimeout(rf); rf = setTimeout(() => { const a = document.activeElement?.dataset?.k; renderForms(); if (a) { const e = document.querySelector(`[data-k="${a}"]`); if (e) { e.focus(); const v = e.value; e.value = ""; e.value = v; } } }, 600); }
+document.addEventListener("click", e => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.del) { const [o, k] = getPath(t.dataset.del); o.splice(+k, 1); renderForms(); changed(); }
+  if (t.dataset.add) { const [o, k] = getPath(t.dataset.add); (o[k] = o[k] || []).push({ year: "", rate: "" }); renderForms(); changed(); }
+  if (t.dataset.tab) { document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b === t)); document.querySelectorAll("[data-pane]").forEach(s => s.classList.toggle("hidden", s.dataset.pane !== t.dataset.tab)); if (t.dataset.tab === "result") render(); }
+});
+$("scOn").onchange = e => { sc.on = e.target.checked; $("scBox").style.opacity = sc.on ? 1 : .5; render(); };
+$("addLoan").onclick = () => { const p = P(); p.loans.push({ id: uid(), name: p.loans.length ? "借入" + (p.loans.length + 1) : "住宅ローン", amount: "", years: 35, rate: "", method: "annuity", start: p.startYear, floating: false, steps: [] }); renderForms(); changed(); };
+$("addRoom").onclick = () => { const p = P(); p.rooms.push({ id: uid(), name: "部屋" + (p.rooms.length + 1), rent: "", occ: 95 }); renderForms(); changed(); };
+$("addBig").onclick = () => { P().big.push({ memo: "", year: "", amount: "" }); renderForms(); changed(); };
+$("planSel").onchange = e => { cur = +e.target.value; renderForms(); render(); };
+
+// ───────── 保存 ─────────
+async function api(action, body = {}) {
+  const { data } = await sb.auth.getSession();
+  const r = await fetch(FN, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + (data.session?.access_token ?? ""), apikey: "sb_publishable_5KRsDfHG07lsUL7uUr6zpQ_2ehucxbJ" }, body: JSON.stringify({ action, ...body }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error(j.error || "通信できませんでした（" + r.status + "）");
+  return j;
+}
+async function loadPlans() {
+  if (mode === "user") {
+    try { const j = await api("list"); plans = j.items.map(x => ({ id: x.id, name: x.name, data: fix(x.data, x.name) })); }
+    catch (e) { toast(e.message, 4000); plans = []; }
+  } else { try { plans = JSON.parse(localStorage.getItem(LS) || "[]"); } catch { plans = []; } plans.forEach(pl => pl.data = fix(pl.data, pl.name)); }
+  if (!plans.length) plans = [{ id: null, name: "案1", data: newPlan("案1") }];
+  cur = Math.min(cur, plans.length - 1); dirty = false; $("saveState").textContent = "";
+  renderForms(); render();
+}
+function fix(d, name) { const b = newPlan(name); d = Object.assign(b, d || {}); for (const k of ["loans", "rooms", "big"]) if (!Array.isArray(d[k])) d[k] = []; d.loans.forEach(L => { L.id = L.id || uid(); L.steps = L.steps || []; }); d.rooms.forEach(R => R.id = R.id || uid()); return d; }
+async function save() {
+  const pl = plans[cur]; pl.data.name = pl.name;
+  if (mode === "user") {
+    $("saveBtn").disabled = true;
+    try { const j = await api("save", { id: pl.id, name: pl.name, data: pl.data }); pl.id = j.id; dirty = false; $("saveState").textContent = "保存しました"; }
+    catch (e) { toast(e.message, 4000); } finally { $("saveBtn").disabled = false; }
+  } else { localStorage.setItem(LS, JSON.stringify(plans)); dirty = false; $("saveState").textContent = "この端末に保存しました"; }
+  renderCompare();
+}
+$("saveBtn").onclick = save;
+$("menuBtn").onclick = () => { $("planName").value = plans[cur].name; $("mWho").textContent = mode === "user" ? "ログイン中（案はSupabaseに保存）" : "ログインしていません（案はこの端末にだけ保存）"; $("mLogout").textContent = mode === "user" ? "ログアウト" : "ログインする"; $("menu").showModal(); };
+$("planName").oninput = e => { plans[cur].name = e.target.value || "名前なし"; renderForms(); changed(); };
+$("mNew").onclick = () => { const n = "案" + (plans.length + 1); plans.push({ id: null, name: n, data: newPlan(n) }); cur = plans.length - 1; $("menu").close(); renderForms(); render(); changed(); };
+$("mCopy").onclick = () => { const n = plans[cur].name + "のコピー"; plans.push({ id: null, name: n, data: fix(JSON.parse(JSON.stringify(plans[cur].data)), n) }); cur = plans.length - 1; $("menu").close(); renderForms(); render(); changed(); };
+$("mDel").onclick = async () => {
+  if (!confirm(`「${plans[cur].name}」を消しますか？`)) return;
+  const pl = plans[cur];
+  if (mode === "user" && pl.id) { try { await api("remove", { id: pl.id }); } catch (e) { toast(e.message, 4000); return; } }
+  plans.splice(cur, 1); if (mode === "guest") localStorage.setItem(LS, JSON.stringify(plans));
+  if (!plans.length) plans = [{ id: null, name: "案1", data: newPlan("案1") }];
+  cur = 0; $("menu").close(); renderForms(); render();
+};
+$("mClose").onclick = () => $("menu").close();
+$("mLogout").onclick = async () => { $("menu").close(); if (mode === "user") await sb.auth.signOut(); mode = "guest"; showLogin(); };
+window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+// ───────── 起動 ─────────
+function showLogin() { $("app").classList.add("hidden"); $("login").classList.remove("hidden"); }
+async function showApp() { $("login").classList.add("hidden"); $("app").classList.remove("hidden"); await loadPlans(); }
+$("loginForm").onsubmit = async e => {
+  e.preventDefault(); $("lMsg").textContent = ""; $("lBtn").disabled = true;
+  const { error } = await sb.auth.signInWithPassword({ email: $("lEmail").value.trim(), password: $("lPass").value });
+  $("lBtn").disabled = false;
+  if (error) { $("lMsg").textContent = /invalid/i.test(error.message) ? "メールかパスワードが違います" : "ログインできませんでした: " + error.message; return; }
+  $("lPass").value = ""; mode = "user"; showApp();
+};
+$("guest").onclick = () => { mode = "guest"; showApp(); };
+sb.auth.getSession().then(({ data }) => { if (data.session) { mode = "user"; showApp(); } else showLogin(); }).catch(showLogin);
+</script>
+</body>
+</html>
