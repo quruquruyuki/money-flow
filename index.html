@@ -90,6 +90,7 @@
     <button data-tab="loans">借入</button>
     <button data-tab="rent">家賃収入</button>
     <button data-tab="cost">修繕費・経費</button>
+    <button data-tab="tax">税金・控除</button>
     <button data-tab="life">手取り・手元資金</button>
     <button data-tab="compare">案の比較</button>
   </div>
@@ -113,7 +114,7 @@
     <div id="emptyMsg" class="hint" style="margin-top:10px"></div>
     <h2>年ごとの収支（万円）</h2>
     <div class="chartbox"><canvas id="c1"></canvas></div>
-    <div class="hint">収支＝家賃収入（管理費を引いた額）−ローン返済−修繕費・経費。手取りと生活費を入れた場合はそれも含みます。</div>
+    <div class="hint">収支＝家賃収入（管理費を引いた額）−ローン返済−修繕費・経費・税金＋住宅ローン控除で戻る額。手取りと生活費を入れた場合はそれも含みます。</div>
     <h2>ローン残高と手元資金（万円）</h2>
     <div class="chartbox"><canvas id="c2"></canvas></div>
     <h2>年ごとの表（万円）</h2>
@@ -147,7 +148,7 @@
   <section data-pane="cost" class="hidden">
     <h2>毎年かかるもの（万円/年）</h2>
     <div class="grid">
-      <div><label>固定資産税・都市計画税</label><input data-p="tax" type="number" step="0.1" inputmode="decimal"></div>
+      <div><label>固定資産税・都市計画税（直接入れる場合）</label><input data-p="tax" type="number" step="0.1" inputmode="decimal"></div>
       <div><label>火災・地震保険</label><input data-p="ins" type="number" step="0.1" inputmode="decimal"></div>
       <div><label>小さな修繕・原状回復</label><input data-p="repair" type="number" step="0.1" inputmode="decimal"></div>
       <div><label>そのほか（共用部の電気など）</label><input data-p="other" type="number" step="0.1" inputmode="decimal"></div>
@@ -155,6 +156,43 @@
     <h2>大きな修繕（その年だけ）<span class="sp"></span><button class="link" id="addBig">＋ 足す</button></h2>
     <p class="hint">外壁・屋根の塗り替え、給湯器や設備の交換など。年は「試算を始めてから何年目か」です。</p>
     <div id="bigList"></div>
+  </section>
+
+  <!-- 税金・控除 -->
+  <section data-pane="tax" class="hidden">
+    <h2>住宅ローン控除</h2>
+    <label class="chk" style="margin:0 0 8px"><input type="checkbox" data-k="ded.on"> 住宅ローン控除を入れる（戻る額を収支に足す）</label>
+    <div class="grid">
+      <div><label>住宅の種類</label><select class="f" data-k="ded.type" id="dedType">
+        <option value="chouki">長期優良・低炭素住宅</option><option value="zeh">ZEH水準省エネ住宅</option>
+        <option value="shoene">省エネ基準適合住宅</option><option value="other">それ以外（対象外）</option><option value="custom">限度額を自分で入れる</option></select></div>
+      <div><label>借入限度額（1人あたり・万円）</label><input data-k="ded.limit" id="dedLimit" type="number" step="1" inputmode="decimal"></div>
+      <div><label>入居する年</label><input data-k="ded.start" type="number" step="1" inputmode="numeric"></div>
+      <div><label>控除の年数</label><input data-k="ded.years" type="number" step="1" inputmode="numeric"></div>
+      <div><label>控除率（%）</label><input data-k="ded.pct" type="number" step="0.1" inputmode="decimal"></div>
+      <div><label>自分が住む部分の割合（床面積の%）</label><input data-k="ded.ratio" type="number" step="1" inputmode="decimal"></div>
+    </div>
+    <label class="chk"><input type="checkbox" data-k="ded.kosodate"> 子育て世帯・若者夫婦世帯（限度額の上乗せ）</label>
+    <p class="hint">控除の対象にする借入と、その人の控除枠（所得税＋住民税から引ける上限）は「借入」タブで1本ずつ入れます。ペアローンは1人ずつ限度額があります。<br>
+    計算: 年末のローン残高 × 住む部分の割合（限度額まで）× 控除率。住む部分が床面積の半分より少ないと控除はありません。</p>
+    <h2>固定資産税・都市計画税</h2>
+    <div class="grid">
+      <div><label>入れ方</label><select class="f" data-k="prop.mode"><option value="direct">「修繕費・経費」タブの金額を使う</option><option value="calc">評価額から計算する</option></select></div>
+      <div><label>土地の評価額（万円）</label><input data-k="prop.land" type="number" step="1" inputmode="decimal"></div>
+      <div><label>うち小規模住宅用地の割合（%）</label><input data-k="prop.small" type="number" step="1" inputmode="decimal"></div>
+      <div><label>建物の評価額（万円）</label><input data-k="prop.bldg" type="number" step="1" inputmode="decimal"></div>
+      <div><label>建物の評価の下がり方（%/年）</label><input data-k="prop.drop" type="number" step="0.1" inputmode="decimal"></div>
+      <div><label>新築の減額（1/2）になる部分（%）</label><input data-k="prop.newRatio" type="number" step="1" inputmode="decimal"></div>
+      <div><label>新築の減額の年数</label><input data-k="prop.newYears" type="number" step="1" inputmode="numeric"></div>
+      <div><label>固定資産税の税率（%）</label><input data-k="prop.rate" type="number" step="0.01" inputmode="decimal"></div>
+      <div><label>都市計画税の税率（%）</label><input data-k="prop.city" type="number" step="0.01" inputmode="decimal"></div>
+    </div>
+    <p class="hint">土地は、小規模住宅用地（住宅1戸あたり200㎡までの部分）を固定資産税1/6・都市計画税1/3、残りを1/3・2/3にして計算します。賃貸の部屋も1戸と数えるので、戸数が多いと小規模の部分が広がります。
+    新築の減額は住宅1戸あたり120㎡までの部分が対象で、一般の住宅は3年、3階建て以上の耐火・準耐火は5年です。評価額は役所が決めるので、最初は見積もりの建築費の5〜6割などで仮置きし、わかったら入れ直してください。</p>
+    <p class="hint" style="background:var(--amberbg);border-radius:8px;padding:8px 10px">税金はどちらも制度の大枠で計算した目安です。実際の額は年収・持分・登記の内容・自治体で変わるので、決める前に税理士や税務署、市区町村の窓口で確かめてください。<br>
+    出典: <a href="https://www.mlit.go.jp/jutakukentiku/house/jutakukentiku_house_tk2_000017.html" target="_blank" rel="noopener">国土交通省 住宅ローン減税</a>（令和8年度改正を反映）／
+    <a href="https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1211-1.htm" target="_blank" rel="noopener">国税庁 タックスアンサー No.1211-1</a>／
+    <a href="https://www.soumu.go.jp/main_sosiki/jichi_zeisei/czaisei/czaisei_seido/149767_08.html" target="_blank" rel="noopener">総務省 固定資産税の概要</a>（2026年12月に確認）</p>
   </section>
 
   <!-- 手取り -->
@@ -216,11 +254,14 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 function newPlan(name) {
   const y = new Date().getFullYear() + 1;
   return { name: name || "案1", startYear: y, years: 35,
-    loans: [{ id: uid(), name: "住宅ローン", amount: "", years: 35, rate: "", method: "annuity", start: y, floating: true, steps: [] }],
+    loans: [{ id: uid(), name: "住宅ローン", amount: "", years: 35, rate: "", method: "annuity", start: y, floating: true, steps: [], ded: true, taxCap: "" }],
     rooms: [], rentDrop: "", mgmt: "", rentStart: y,
     tax: "", ins: "", repair: "", other: "", big: [],
-    cash0: "", takehome: "", bonus: "", living: "" };
+    cash0: "", takehome: "", bonus: "", living: "",
+    ded: { on: false, type: "chouki", kosodate: false, limit: 4500, start: y, years: 13, pct: 0.7, ratio: "" },
+    prop: { mode: "direct", land: "", small: 100, bldg: "", drop: "", newRatio: "", newYears: 3, rate: 1.4, city: 0.3 } };
 }
+const LIMITS = { chouki: [4500, 5000], zeh: [3500, 4500], shoene: [2000, 3000], other: [0, 0] };
 const P = () => plans[cur].data;
 
 // ───────── 計算 ─────────
@@ -263,6 +304,7 @@ function simulate(p, s) {
   let cash = num(p.cash0) * 10000;
   const life = has(p.takehome) || has(p.living) || has(p.bonus) || has(p.cash0);
   const rentFrom = Math.max(0, (num(p.rentStart) || sy) - sy);
+  const D = p.ded || {}, Pr = p.prop || {};
   for (let y = 0; y < Y; y++) {
     let rent = 0;
     if (y >= rentFrom) p.rooms.forEach((R, k) => {
@@ -273,19 +315,38 @@ function simulate(p, s) {
     });
     const mgmt = rent * num(p.mgmt) / 100;
     const pay = loans.reduce((a, l) => a + l.pay[y], 0), int = loans.reduce((a, l) => a + l.int[y], 0), bal = loans.reduce((a, l) => a + l.bal[y], 0);
-    let cost = (num(p.tax) + num(p.ins) + num(p.repair) + num(p.other)) * 10000 + mgmt;
+    const ptax = Pr.mode === "calc" ? propTax(Pr, y) : num(p.tax) * 10000;
+    let cost = ptax + (num(p.ins) + num(p.repair) + num(p.other)) * 10000 + mgmt;
+    let deduct = 0;
+    if (D.on && num(D.ratio) >= 50) {
+      const e = num(D.start) || sy;
+      if (sy + y >= e && sy + y < e + num(D.years)) p.loans.forEach((L, i) => {
+        if (!L.ded) return;
+        let v = Math.min(loans[i].bal[y] * num(D.ratio) / 100, num(D.limit) * 10000) * num(D.pct) / 100;
+        if (has(L.taxCap)) v = Math.min(v, num(L.taxCap) * 10000);
+        deduct += Math.max(v, 0);
+      });
+    }
     for (const B of p.big) if (Math.round(num(B.year)) === y + 1) cost += num(B.amount) * 10000;
-    const home = rent - pay - cost;
+    const home = rent - pay - cost + deduct;
     const income = (num(p.takehome) * 12 + num(p.bonus)) * 10000, living = num(p.living) * 12 * 10000;
     const net = home + income - living;
     cash += net;
-    rows.push({ year: sy + y, n: y + 1, rent, pay, int, cost, home, income, living, net, bal, cash });
+    rows.push({ year: sy + y, n: y + 1, rent, pay, int, cost, ptax, deduct, home, income, living, net, bal, cash });
   }
   const total = loans.reduce((a, l) => a + l.total, 0), totalInt = loans.reduce((a, l) => a + l.totalInt, 0);
   const firstMonth = loans.reduce((a, l, i) => a + ((num(p.loans[i].start) || sy) === sy ? l.first : 0), 0);
   return { rows, total, totalInt, firstMonth, life, Y };
 }
 
+function propTax(Pr, y) {
+  const land = num(Pr.land) * 10000, sm = Math.min(Math.max(has(Pr.small) ? num(Pr.small) : 100, 0), 100) / 100;
+  const r = num(Pr.rate) / 100, c = num(Pr.city) / 100;
+  const bv = num(Pr.bldg) * 10000 * Math.pow(1 - num(Pr.drop) / 100, y);
+  let b = bv * r;
+  if (y < num(Pr.newYears)) b -= bv * r * Math.min(num(Pr.newRatio), 100) / 100 * 0.5;
+  return land * (sm / 6 + (1 - sm) / 3) * r + b + (land * (sm / 3 + (1 - sm) * 2 / 3) + bv) * c;
+}
 // ───────── 表示 ─────────
 const man = v => (Math.round(v / 1000) / 10).toLocaleString("ja-JP", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const yen = v => Math.round(v).toLocaleString("ja-JP") + "円";
@@ -311,6 +372,8 @@ function render() {
   h += kpi("1年目の住まいの収支（月）", r1.home / 12, b1 && b1.home / 12, yen, true);
   h += kpi(`${A.Y}年の住まいの収支の合計`, sum(A, "home"), B && sum(B, "home"), v => man(v) + "万円", true);
   h += kpi("いちばん苦しい年の収支", wA.net, wB && wB.net, v => man(v) + "万円", true, `${wA.year}年${wB ? `（もしも ${wB.year}年）` : ""}`);
+  if (p.ded && p.ded.on) h += kpi("住宅ローン控除の合計", sum(A, "deduct"), B && sum(B, "deduct"), v => man(v) + "万円", false, `1年目 ${man(r1.deduct)}万円`);
+  h += kpi("1年目の固定資産税・都市計画税", r1.ptax, null, v => man(v) + "万円");
   if (A.life) h += kpi(`${last(A).year}年末の手元資金`, last(A).cash, B && last(B).cash, v => man(v) + "万円", true);
   $("kpis").innerHTML = h;
   const empty = !p.loans.some(L => has(L.amount)) && !p.rooms.some(R => has(R.rent));
@@ -335,10 +398,10 @@ function render() {
     ch2 = new Chart($("c2"), { type: "line", data: { labels, datasets: ds2 }, options: opt });
   }
   const R = B || A;
-  let t = `<thead><tr><th>年</th><th>家賃収入</th><th>返済</th><th>うち利息</th><th>修繕・経費</th><th>住まいの収支</th>${R.life ? "<th>手取り−生活費</th>" : ""}<th>ローン残高</th><th>${R.life ? "手元資金" : "収支の累計"}</th></tr></thead><tbody>`;
+  let t = `<thead><tr><th>年</th><th>家賃収入</th><th>返済</th><th>うち利息</th><th>修繕・経費</th><th>うち固定資産税等</th><th>控除で戻る額</th><th>住まいの収支</th>${R.life ? "<th>手取り−生活費</th>" : ""}<th>ローン残高</th><th>${R.life ? "手元資金" : "収支の累計"}</th></tr></thead><tbody>`;
   let acc = 0;
   for (const r of R.rows) { acc += r.home;
-    t += `<tr><td>${r.year}（${r.n}）</td><td>${man(r.rent)}</td><td>${man(r.pay)}</td><td>${man(r.int)}</td><td>${man(r.cost)}</td><td class="${cls(r.home)}">${man(r.home)}</td>${R.life ? `<td>${man(r.income - r.living)}</td>` : ""}<td>${man(r.bal)}</td><td class="${cls(R.life ? r.cash : acc)}">${man(R.life ? r.cash : acc)}</td></tr>`; }
+    t += `<tr><td>${r.year}（${r.n}）</td><td>${man(r.rent)}</td><td>${man(r.pay)}</td><td>${man(r.int)}</td><td>${man(r.cost)}</td><td>${man(r.ptax)}</td><td>${man(r.deduct)}</td><td class="${cls(r.home)}">${man(r.home)}</td>${R.life ? `<td>${man(r.income - r.living)}</td>` : ""}<td>${man(r.bal)}</td><td class="${cls(R.life ? r.cash : acc)}">${man(R.life ? r.cash : acc)}</td></tr>`; }
   $("tbl").innerHTML = t + "</tbody>" + (B ? `<caption class="hint" style="caption-side:top;text-align:left;padding:6px">「もしも」を入れた数字です</caption>` : "");
   renderCompare();
 }
@@ -358,6 +421,7 @@ function field(label, path, val, type = "number", step = "any") {
 function renderForms() {
   const p = P();
   document.querySelectorAll("[data-p]").forEach(e => e.value = p[e.dataset.p] ?? "");
+  document.querySelectorAll('[data-pane="tax"] [data-k]').forEach(e => { const [o, k] = getPath(e.dataset.k); if (e.type === "checkbox") e.checked = !!o[k]; else e.value = o[k] ?? ""; });
   $("loanList").innerHTML = p.loans.map((L, i) => `
     <div class="card">
       <div class="top"><input data-k="loans.${i}.name" value="${esc(L.name)}" type="text"><button class="del" data-del="loans.${i}" title="消す">×</button></div>
@@ -371,6 +435,9 @@ function renderForms() {
           <option value="principal" ${L.method === "principal" ? "selected" : ""}>元金均等（だんだん減る）</option></select></div>
       </div>
       <label class="chk"><input type="checkbox" data-k="loans.${i}.floating" ${L.floating ? "checked" : ""}> 変動（「もしも」の金利上乗せをかける）</label>
+      <label class="chk"><input type="checkbox" data-k="loans.${i}.ded" ${L.ded ? "checked" : ""}> 住宅ローン控除の対象</label>
+      <div class="grid" style="margin-top:6px">${field("この人の控除枠（万円/年）", `loans.${i}.taxCap`, L.taxCap)}</div>
+      <div class="hint">控除枠は、借りる人が納める所得税と、住民税から引ける分（所得税の課税所得の5%、上限9.75万円）を足した額の目安です。空けておくと上限なしで計算します。</div>
       <div style="margin-top:8px"><label>途中で金利が変わる予定（固定期間の終わりなど）</label>
         ${(L.steps || []).map((S, j) => `<div class="row2">${field("何年目から", `loans.${i}.steps.${j}.year`, S.year)}${field("金利（%）", `loans.${i}.steps.${j}.rate`, S.rate)}<button class="del" data-del="loans.${i}.steps.${j}">×</button></div>`).join("")}
         <button class="link" data-add="loans.${i}.steps" style="margin-top:6px">＋ 金利の変化を足す</button>
@@ -397,7 +464,8 @@ document.addEventListener("input", e => {
   else if (t.dataset.p) { P()[t.dataset.p] = t.value; changed(); }
   else if (t.dataset.sc) { sc[t.dataset.sc] = t.value; clearTimeout(rt); rt = setTimeout(render, 150); }
 });
-document.addEventListener("change", e => { const t = e.target; if (t.dataset.k && (t.tagName === "SELECT" || t.type === "checkbox")) { const [o, k] = getPath(t.dataset.k); o[k] = t.type === "checkbox" ? t.checked : t.value; changed(); } });
+function setLimit() { const D = P().ded; if (LIMITS[D.type]) { D.limit = LIMITS[D.type][D.kosodate ? 1 : 0]; $("dedLimit").value = D.limit; } }
+document.addEventListener("change", e => { const t = e.target; if (t.dataset.k === "ded.type" || t.dataset.k === "ded.kosodate") { const [o, k] = getPath(t.dataset.k); o[k] = t.type === "checkbox" ? t.checked : t.value; setLimit(); } if (t.dataset.k && (t.tagName === "SELECT" || t.type === "checkbox")) { const [o, k] = getPath(t.dataset.k); o[k] = t.type === "checkbox" ? t.checked : t.value; changed(); } });
 let rf; function renderFormsSoon() { clearTimeout(rf); rf = setTimeout(() => { const a = document.activeElement?.dataset?.k; renderForms(); if (a) { const e = document.querySelector(`[data-k="${a}"]`); if (e) { e.focus(); const v = e.value; e.value = ""; e.value = v; } } }, 600); }
 document.addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
@@ -406,7 +474,7 @@ document.addEventListener("click", e => {
   if (t.dataset.tab) { document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b === t)); document.querySelectorAll("[data-pane]").forEach(s => s.classList.toggle("hidden", s.dataset.pane !== t.dataset.tab)); if (t.dataset.tab === "result") render(); }
 });
 $("scOn").onchange = e => { sc.on = e.target.checked; $("scBox").style.opacity = sc.on ? 1 : .5; render(); };
-$("addLoan").onclick = () => { const p = P(); p.loans.push({ id: uid(), name: p.loans.length ? "借入" + (p.loans.length + 1) : "住宅ローン", amount: "", years: 35, rate: "", method: "annuity", start: p.startYear, floating: false, steps: [] }); renderForms(); changed(); };
+$("addLoan").onclick = () => { const p = P(); p.loans.push({ id: uid(), name: p.loans.length ? "借入" + (p.loans.length + 1) : "住宅ローン", amount: "", years: 35, rate: "", method: "annuity", start: p.startYear, floating: false, steps: [], ded: false, taxCap: "" }); renderForms(); changed(); };
 $("addRoom").onclick = () => { const p = P(); p.rooms.push({ id: uid(), name: "部屋" + (p.rooms.length + 1), rent: "", occ: 95 }); renderForms(); changed(); };
 $("addBig").onclick = () => { P().big.push({ memo: "", year: "", amount: "" }); renderForms(); changed(); };
 $("planSel").onchange = e => { cur = +e.target.value; renderForms(); render(); };
@@ -428,7 +496,7 @@ async function loadPlans() {
   cur = Math.min(cur, plans.length - 1); dirty = false; $("saveState").textContent = "";
   renderForms(); render();
 }
-function fix(d, name) { const b = newPlan(name); d = Object.assign(b, d || {}); for (const k of ["loans", "rooms", "big"]) if (!Array.isArray(d[k])) d[k] = []; d.loans.forEach(L => { L.id = L.id || uid(); L.steps = L.steps || []; }); d.rooms.forEach(R => R.id = R.id || uid()); return d; }
+function fix(d, name) { const b = newPlan(name); const bd = b.ded, bp = b.prop; d = Object.assign(b, d || {}); d.ded = Object.assign(bd, d.ded || {}); d.prop = Object.assign(bp, d.prop || {}); for (const k of ["loans", "rooms", "big"]) if (!Array.isArray(d[k])) d[k] = []; d.loans.forEach(L => { L.id = L.id || uid(); L.steps = L.steps || []; }); d.rooms.forEach(R => R.id = R.id || uid()); return d; }
 async function save() {
   const pl = plans[cur]; pl.data.name = pl.name;
   if (mode === "user") {
