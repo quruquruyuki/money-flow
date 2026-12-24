@@ -87,6 +87,7 @@
 <main>
   <div class="tabs" id="tabs">
     <button data-tab="result" class="on">結果</button>
+    <button data-tab="book">明細・家計簿</button>
     <button data-tab="loans">借入</button>
     <button data-tab="rent">家賃収入</button>
     <button data-tab="cost">修繕費・経費</button>
@@ -119,6 +120,51 @@
     <div class="chartbox"><canvas id="c2"></canvas></div>
     <h2>年ごとの表（万円）</h2>
     <div class="tablewrap"><table id="tbl"></table></div>
+  </section>
+
+  <!-- 明細・家計簿 -->
+  <section data-pane="book" class="hidden">
+    <div id="bookGuest" class="hint hidden" style="background:var(--amberbg);border-radius:8px;padding:10px 12px">明細はログインしたときだけ使えます。読み込んだ明細はログイン付きのSupabaseにだけ保存し、ほかへは送りません。</div>
+    <div id="bookMain">
+      <h2>明細CSVを読み込む</h2>
+      <p class="hint">銀行やカードのサイトから自分でダウンロードしたCSVを選びます。銀行やカードにはつなぎません。同じ明細を2回読んでも二重にはなりません。</p>
+      <div class="grid">
+        <div><label>口座・カードの名前</label><input id="csvAcct" list="acctList" placeholder="例: ○○銀行"><datalist id="acctList"></datalist></div>
+        <div><label>種類</label><select class="f" id="csvKind"><option value="bank">銀行口座</option><option value="card">クレジットカード</option></select></div>
+        <div><label>CSVファイル</label><input type="file" id="csvFile" accept=".csv,.txt,text/csv"></div>
+      </div>
+      <div id="csvMap" class="hidden card" style="margin-top:10px">
+        <div class="grid">
+          <div><label>見出しの行</label><select class="f" id="mHead"></select></div>
+          <div><label>日付の列</label><select class="f" id="mDate"></select></div>
+          <div><label>内容の列</label><select class="f" id="mDesc"></select></div>
+          <div><label>金額の列（1つの場合）</label><select class="f" id="mAmt"></select></div>
+          <div><label>出金・支払の列</label><select class="f" id="mOut"></select></div>
+          <div><label>入金の列</label><select class="f" id="mIn"></select></div>
+          <div><label>金額の向き（1つの場合）</label><select class="f" id="mSign"><option value="out">プラスが支払い（カードに多い）</option><option value="in">プラスが入金</option></select></div>
+        </div>
+        <p class="hint" id="csvInfo"></p>
+        <div class="tablewrap" style="max-height:240px"><table id="csvPrev"></table></div>
+        <div class="saveline"><button class="primary" id="csvGo">取り込む</button><button id="csvCancel">やめる</button></div>
+      </div>
+
+      <h2>月ごと<span class="sp"></span><select class="f" id="bkMonth" style="width:auto"></select></h2>
+      <div class="kpis" id="bkKpis"></div>
+      <div class="chartbox"><canvas id="c3"></canvas></div>
+      <div class="hint">「振替」（カードの引き落としなど）は二重にならないよう集計から外しています。</div>
+      <div class="tablewrap" style="margin-top:10px"><table id="bkCats"></table></div>
+      <div class="saveline"><button id="bkLink">直近の平均を「手取り・生活費」に入れる</button><span class="hint" id="bkLinkInfo"></span></div>
+
+      <h2>明細<span class="sp"></span><button class="link" id="bkDelMonth">この月のこの口座を消す</button></h2>
+      <div class="grid">
+        <div><label>分類で絞る</label><select class="f" id="bkFilterCat"></select></div>
+        <div><label>口座で絞る</label><select class="f" id="bkFilterAcct"></select></div>
+        <div><label>内容で探す</label><input id="bkSearch" type="search"></div>
+      </div>
+      <p class="hint">分類を直すと、同じ内容の明細にも同じ分類をつけ、次に読み込むときも覚えています。</p>
+      <div class="tablewrap" style="margin-top:6px"><table id="bkTx"></table></div>
+      <details style="margin-top:14px"><summary class="hint">覚えた分類</summary><div class="tablewrap" style="margin-top:6px"><table id="bkRules"></table></div></details>
+    </div>
   </section>
 
   <!-- 借入 -->
@@ -471,7 +517,7 @@ document.addEventListener("click", e => {
   const t = e.target.closest("button"); if (!t) return;
   if (t.dataset.del) { const [o, k] = getPath(t.dataset.del); o.splice(+k, 1); renderForms(); changed(); }
   if (t.dataset.add) { const [o, k] = getPath(t.dataset.add); (o[k] = o[k] || []).push({ year: "", rate: "" }); renderForms(); changed(); }
-  if (t.dataset.tab) { document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b === t)); document.querySelectorAll("[data-pane]").forEach(s => s.classList.toggle("hidden", s.dataset.pane !== t.dataset.tab)); if (t.dataset.tab === "result") render(); }
+  if (t.dataset.tab) { document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b === t)); document.querySelectorAll("[data-pane]").forEach(s => s.classList.toggle("hidden", s.dataset.pane !== t.dataset.tab)); if (t.dataset.tab === "result") render(); if (t.dataset.tab === "book") loadBook(false); }
 });
 $("scOn").onchange = e => { sc.on = e.target.checked; $("scBox").style.opacity = sc.on ? 1 : .5; render(); };
 $("addLoan").onclick = () => { const p = P(); p.loans.push({ id: uid(), name: p.loans.length ? "借入" + (p.loans.length + 1) : "住宅ローン", amount: "", years: 35, rate: "", method: "annuity", start: p.startYear, floating: false, steps: [], ded: false, taxCap: "" }); renderForms(); changed(); };
@@ -520,8 +566,225 @@ $("mDel").onclick = async () => {
   cur = 0; $("menu").close(); renderForms(); render();
 };
 $("mClose").onclick = () => $("menu").close();
-$("mLogout").onclick = async () => { $("menu").close(); if (mode === "user") await sb.auth.signOut(); mode = "guest"; showLogin(); };
+$("mLogout").onclick = async () => { $("menu").close(); if (mode === "user") await sb.auth.signOut(); mode = "guest"; bk.tx = []; bk.rules = []; bk.loaded = false; showLogin(); };
 window.addEventListener("beforeunload", e => { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+
+// ───────── 明細・家計簿 ─────────
+const CATS = ["食費", "外食", "日用品", "車・ガソリン", "交通", "住まい", "水道光熱", "通信", "保険", "医療", "子ども・教育", "趣味・娯楽", "衣服・美容", "交際・贈り物", "税金・社会保険", "その他の支出", "給与", "その他の収入", "振替", "未分類"];
+const INCOME_CATS = ["給与", "その他の収入"];
+const DEFAULT_RULES = [["セブン", "食費"], ["ローソン", "食費"], ["ファミリーマート", "食費"], ["ファミマ", "食費"], ["イオン", "食費"], ["イトーヨーカドー", "食費"], ["ライフ", "食費"], ["サミット", "食費"], ["オーケー", "食費"], ["コープ", "食費"], ["生協", "食費"], ["業務スーパー", "食費"], ["成城石井", "食費"], ["カルディ", "食費"],
+  ["マクドナルド", "外食"], ["スターバックス", "外食"], ["ドトール", "外食"], ["タリーズ", "外食"], ["すき家", "外食"], ["吉野家", "外食"], ["松屋", "外食"], ["サイゼリヤ", "外食"], ["ガスト", "外食"], ["スシロー", "外食"], ["くら寿司", "外食"], ["UBER EATS", "外食"], ["出前館", "外食"],
+  ["マツモトキヨシ", "日用品"], ["ウエルシア", "日用品"], ["ツルハ", "日用品"], ["サンドラッグ", "日用品"], ["ダイソー", "日用品"], ["ニトリ", "日用品"], ["無印良品", "日用品"], ["カインズ", "日用品"], ["AMAZON", "日用品"], ["アマゾン", "日用品"],
+  ["ENEOS", "車・ガソリン"], ["エネオス", "車・ガソリン"], ["出光", "車・ガソリン"], ["コスモ石油", "車・ガソリン"], ["タイムズ", "車・ガソリン"], ["ETC", "車・ガソリン"], ["オートバックス", "車・ガソリン"],
+  ["SUICA", "交通"], ["モバイルスイカ", "交通"], ["PASMO", "交通"], ["JR", "交通"], ["東急", "交通"], ["京急", "交通"], ["相鉄", "交通"],
+  ["東京電力", "水道光熱"], ["東京ガス", "水道光熱"], ["水道", "水道光熱"], ["ガス", "水道光熱"], ["電力", "水道光熱"],
+  ["ドコモ", "通信"], ["DOCOMO", "通信"], ["ソフトバンク", "通信"], ["楽天モバイル", "通信"], ["NTT", "通信"], ["APPLE.COM", "通信"], ["NETFLIX", "趣味・娯楽"], ["SPOTIFY", "趣味・娯楽"], ["AUDIBLE", "趣味・娯楽"], ["オーディブル", "趣味・娯楽"],
+  ["生命", "保険"], ["損保", "保険"], ["海上", "保険"], ["共済", "保険"], ["病院", "医療"], ["クリニック", "医療"], ["薬局", "医療"], ["歯科", "医療"],
+  ["ユニクロ", "衣服・美容"], ["しまむら", "衣服・美容"], ["西松屋", "子ども・教育"], ["トイザらス", "子ども・教育"], ["保育", "子ども・教育"], ["学校", "子ども・教育"], ["学童", "子ども・教育"],
+  ["住民税", "税金・社会保険"], ["固定資産", "税金・社会保険"], ["国民年金", "税金・社会保険"], ["ローン", "住まい"], ["家賃", "住まい"], ["管理費", "住まい"], ["給与", "給与"], ["給料", "給与"], ["賞与", "給与"], ["キユウヨ", "給与"], ["キユウリヨウ", "給与"], ["シヨウヨ", "給与"], ["デンリヨク", "水道光熱"], ["トウキヨウガス", "水道光熱"], ["スイドウ", "水道光熱"], ["ジユウミンゼイ", "税金・社会保険"], ["利息", "その他の収入"]];
+const CARD_WORDS = ["カード", "JCB", "VISA", "ニコス", "セゾン", "ラクテンカ", "エポス", "アメックス", "AMEX", "オリコ", "ミツイスミトモカ", "ビユーカード", "イオンクレジツト", "PAYPAYカ"];
+const bk = { tx: [], rules: [], loaded: false, csv: null };
+const normText = t => String(t ?? "").normalize("NFKC").toUpperCase().replace(/[\s　]+/g, "").replace(/[0-9]+/g, "").replace(/[ｰ－―\-‐−]/g, "ー");
+function classify(norm, kind) {
+  for (const r of bk.rules) if (r.keyword && (norm === r.keyword || norm.includes(r.keyword))) return r.category;
+  if (kind === "bank" && CARD_WORDS.some(w => norm.includes(normText(w)))) return "振替";
+  for (const [k, c] of DEFAULT_RULES) if (norm.includes(normText(k))) return c;
+  return "未分類";
+}
+function parseCSV(text) {
+  const rows = []; let row = [], f = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (q) { if (ch === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += ch; }
+    else if (ch === '"') q = true;
+    else if (ch === "," || ch === "\t") { row.push(f); f = ""; }
+    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(f); rows.push(row); row = []; f = ""; }
+    else f += ch;
+  }
+  if (f !== "" || row.length) { row.push(f); rows.push(row); }
+  return rows.map(r => r.map(c => c.trim())).filter(r => r.some(c => c !== ""));
+}
+async function readFileText(file) {
+  const buf = await file.arrayBuffer();
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf).replace(/^\uFEFF/, ""); }
+  catch { return new TextDecoder("shift_jis").decode(buf); }
+}
+function parseDate(v) {
+  const t = String(v ?? "").normalize("NFKC").trim();
+  let m = t.match(/^(\d{4})[\/\-.年](\d{1,2})[\/\-.月](\d{1,2})/) || t.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (!m) { const k = t.match(/^(\d{2})[\/\-.](\d{1,2})[\/\-.](\d{1,2})$/); if (k) m = [0, "20" + k[1], k[2], k[3]]; }
+  if (!m) { const r = t.match(/^R(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/i) || t.match(/^令和(\d{1,2})年(\d{1,2})月(\d{1,2})/); if (r) m = [0, String(2018 + +r[1]), r[2], r[3]]; }
+  if (!m) return null;
+  const y = +m[1], mo = +m[2], d = +m[3];
+  if (y < 1990 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+function parseAmt(v) {
+  let t = String(v ?? "").normalize("NFKC").replace(/[,\s円¥\\]/g, "");
+  if (!t) return null;
+  let neg = false;
+  if (/^\(.*\)$/.test(t)) { neg = true; t = t.slice(1, -1); }
+  t = t.replace(/[−‐ー]/g, "-");
+  const n = parseFloat(t);
+  if (!isFinite(n)) return null;
+  return neg ? -n : n;
+}
+function guessHead(rows) {
+  for (let i = 0; i < Math.min(rows.length, 20); i++) if (rows[i].some(c => /日付|利用日|取引日|年月日|お取引日|ご利用日|日時/.test(c.normalize("NFKC")))) return i;
+  return -1;
+}
+function guessCols(head) {
+  const h = head.map(c => c.normalize("NFKC"));
+  const find = re => h.findIndex(c => re.test(c));
+  return {
+    date: find(/ご利用日|利用日|取引日|お取引日|日付|年月日|日時/),
+    desc: find(/ご利用店名|利用店名|店名|摘要|内容|取引内容|お取引内容|明細|利用先|加盟店|お支払先|メモ/),
+    amt: find(/ご利用金額|利用金額|お支払金額|支払金額|金額/),
+    out: find(/出金|引出|払出|引落額|引落金額|お支払い金額/),
+    inn: find(/入金|預入|受取金額/),
+  };
+}
+function fillMap() {
+  const C = bk.csv, rows = C.rows, hi = C.head;
+  const n = Math.max(...rows.slice(0, 30).map(r => r.length));
+  const head = hi >= 0 ? rows[hi] : [];
+  const opt = (sel, none) => (none ? `<option value="-1">（なし）</option>` : "") + Array.from({ length: n }, (_, i) => `<option value="${i}" ${i === sel ? "selected" : ""}>${i + 1}列目${head[i] ? "：" + esc(head[i]).slice(0, 20) : ""}</option>`).join("");
+  $("mHead").innerHTML = `<option value="-1">見出しなし</option>` + rows.slice(0, 20).map((r, i) => `<option value="${i}" ${i === hi ? "selected" : ""}>${i + 1}行目：${esc(r.join(" / ")).slice(0, 40)}</option>`).join("");
+  $("mDate").innerHTML = opt(C.map.date, false); $("mDesc").innerHTML = opt(C.map.desc, false);
+  $("mAmt").innerHTML = opt(C.map.amt, true); $("mOut").innerHTML = opt(C.map.out, true); $("mIn").innerHTML = opt(C.map.inn, true);
+  $("mSign").value = C.map.sign;
+  previewCSV();
+}
+function csvRows() {
+  const C = bk.csv, M = C.map, acct = $("csvAcct").value.trim() || "口座", kind = $("csvKind").value;
+  const out = [], seen = {}; let bad = 0;
+  C.rows.slice(C.head + 1).forEach(r => {
+    const date = parseDate(r[M.date]);
+    let amount = null;
+    if (M.out >= 0 || M.inn >= 0) {
+      const o = M.out >= 0 ? parseAmt(r[M.out]) : null, i = M.inn >= 0 ? parseAmt(r[M.inn]) : null;
+      if (o !== null || i !== null) amount = (i || 0) - (o || 0);
+    } else if (M.amt >= 0) { const a = parseAmt(r[M.amt]); if (a !== null) amount = M.sign === "out" ? -a : a; }
+    if (!date || amount === null || amount === 0) { bad++; return; }
+    const description = String(r[M.desc] ?? "").trim(), norm = normText(description);
+    const base = [acct, date, norm, amount].join("|"); seen[base] = (seen[base] || 0) + 1;
+    out.push({ account: acct, kind, date, description, norm, amount, category: classify(norm, kind), hash: base + "|" + seen[base] });
+  });
+  return { out, bad };
+}
+function previewCSV() {
+  const { out, bad } = csvRows();
+  $("csvInfo").textContent = `読み取れた明細 ${out.length}件` + (bad ? `（日付か金額が読めない行 ${bad}件は外します）` : "") + (out.length ? `　${out[out.length - 1].date}〜${out[0].date}` : "");
+  $("csvPrev").innerHTML = `<thead><tr><th>日付</th><th>内容</th><th>金額</th><th>分類</th></tr></thead><tbody>` +
+    out.slice(0, 30).map(r => `<tr><td>${r.date}</td><td style="text-align:left">${esc(r.description)}</td><td class="${cls(r.amount)}">${Math.round(r.amount).toLocaleString("ja-JP")}</td><td>${r.category}</td></tr>`).join("") + "</tbody>";
+}
+$("csvFile").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  const rows = parseCSV(await readFileText(f));
+  if (!rows.length) { toast("CSVが読めませんでした"); return; }
+  const head = guessHead(rows), g = head >= 0 ? guessCols(rows[head]) : { date: 0, desc: 1, amt: 2, out: -1, inn: -1 };
+  if (g.out >= 0 || g.inn >= 0) { if (g.amt === g.out || g.amt === g.inn) g.amt = -1; }
+  bk.csv = { rows, head, map: { date: Math.max(g.date, 0), desc: Math.max(g.desc, 0), amt: (g.out >= 0 || g.inn >= 0) ? -1 : g.amt, out: g.out, inn: g.inn, sign: $("csvKind").value === "card" ? "out" : "in" } };
+  if (!$("csvAcct").value) $("csvAcct").value = f.name.replace(/\.[^.]+$/, "").slice(0, 30);
+  $("csvMap").classList.remove("hidden"); fillMap();
+};
+["mDate", "mDesc", "mAmt", "mOut", "mIn", "mSign"].forEach(id => $(id).onchange = () => { const M = bk.csv.map, k = { mDate: "date", mDesc: "desc", mAmt: "amt", mOut: "out", mIn: "inn", mSign: "sign" }[id]; M[k] = id === "mSign" ? $(id).value : +$(id).value; previewCSV(); });
+$("mHead").onchange = () => { bk.csv.head = +$("mHead").value; if (bk.csv.head >= 0) { const g = guessCols(bk.csv.rows[bk.csv.head]); Object.assign(bk.csv.map, { date: Math.max(g.date, 0), desc: Math.max(g.desc, 0), amt: (g.out >= 0 || g.inn >= 0) ? -1 : g.amt, out: g.out, inn: g.inn }); } fillMap(); };
+$("csvKind").onchange = () => { if (bk.csv) { bk.csv.map.sign = $("csvKind").value === "card" ? "out" : "in"; $("mSign").value = bk.csv.map.sign; previewCSV(); } };
+$("csvCancel").onclick = () => { bk.csv = null; $("csvFile").value = ""; $("csvMap").classList.add("hidden"); };
+$("csvGo").onclick = async () => {
+  const { out } = csvRows(); if (!out.length) { toast("取り込める明細がありません"); return; }
+  $("csvGo").disabled = true;
+  try { const j = await api("tx_import", { rows: out }); toast(`${j.added}件取り込みました` + (j.skipped ? `（${j.skipped}件は取り込み済み）` : ""), 3500); $("csvCancel").onclick(); await loadBook(true); }
+  catch (e) { toast(e.message, 4000); } finally { $("csvGo").disabled = false; }
+};
+async function loadBook(force) {
+  const guest = mode !== "user";
+  $("bookGuest").classList.toggle("hidden", !guest); $("bookMain").classList.toggle("hidden", guest);
+  if (guest) return;
+  if (bk.loaded && !force) { renderBook(); return; }
+  try {
+    const [r, t] = await Promise.all([api("rule_list"), api("tx_list", { from: (new Date().getFullYear() - 3) + "-01-01" })]);
+    bk.rules = r.items; bk.tx = t.items.map(x => ({ ...x, amount: +x.amount })); bk.loaded = true;
+  } catch (e) { toast(e.message, 4000); }
+  renderBook();
+}
+const ym = d => d.slice(0, 7);
+function monthSums(list) {
+  const m = {};
+  for (const t of list) { if (t.category === "振替") continue; const k = ym(t.date); m[k] = m[k] || { inc: 0, exp: 0, cats: {} };
+    if (t.amount > 0) m[k].inc += t.amount; else m[k].exp += -t.amount;
+    m[k].cats[t.category] = (m[k].cats[t.category] || 0) + t.amount; }
+  return m;
+}
+let ch3;
+function renderBook() {
+  const months = [...new Set(bk.tx.map(t => ym(t.date)))].sort().reverse();
+  const sel = $("bkMonth").value && months.includes($("bkMonth").value) ? $("bkMonth").value : months[0];
+  $("bkMonth").innerHTML = months.map(m => `<option ${m === sel ? "selected" : ""}>${m}</option>`).join("") || "<option>明細なし</option>";
+  const accts = [...new Set(bk.tx.map(t => t.account))];
+  $("acctList").innerHTML = accts.map(a => `<option value="${esc(a)}">`).join("");
+  const fa = $("bkFilterAcct").value, fc = $("bkFilterCat").value;
+  $("bkFilterAcct").innerHTML = `<option value="">すべて</option>` + accts.map(a => `<option ${a === fa ? "selected" : ""}>${esc(a)}</option>`).join("");
+  $("bkFilterCat").innerHTML = `<option value="">すべて</option>` + CATS.map(c => `<option ${c === fc ? "selected" : ""}>${c}</option>`).join("");
+  const S = monthSums(bk.tx), cur = S[sel] || { inc: 0, exp: 0, cats: {} };
+  $("bkKpis").innerHTML = kpi("収入", cur.inc, null, yen) + kpi("支出", cur.exp, null, yen) + kpi("差額", cur.inc - cur.exp, null, yen, true) +
+    kpi("未分類", bk.tx.filter(t => ym(t.date) === sel && t.category === "未分類").length, null, v => v + "件");
+  const last = months.slice(0, 12).reverse();
+  if (window.Chart) { ch3 && ch3.destroy(); ch3 = new Chart($("c3"), { type: "bar", data: { labels: last, datasets: [
+    { label: "収入", data: last.map(m => (S[m]?.inc || 0) / 10000), backgroundColor: "#0f7b6c99" },
+    { label: "支出", data: last.map(m => (S[m]?.exp || 0) / 10000), backgroundColor: "#e03e3e99" }] },
+    options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { labels: { boxWidth: 12, font: { size: 11 } } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${Math.round(c.parsed.y * 10) / 10}万円` } } }, scales: { y: { ticks: { font: { size: 10 } } }, x: { ticks: { font: { size: 10 } } } } } }); }
+  const cats = Object.entries(cur.cats).filter(([, v]) => v < 0).sort((a, b) => a[1] - b[1]);
+  const max = cats.length ? -cats[0][1] : 1;
+  $("bkCats").innerHTML = `<thead><tr><th>分類（${sel || ""}の支出）</th><th>金額</th><th style="width:40%"></th></tr></thead><tbody>` + cats.map(([c, v]) =>
+    `<tr><td>${c}</td><td>${yen(-v)}</td><td style="text-align:left"><div style="height:8px;border-radius:4px;background:#e03e3e99;width:${Math.round(-v / max * 100)}%"></div></td></tr>`).join("") + "</tbody>";
+  const q = normText($("bkSearch").value);
+  const list = bk.tx.filter(t => ym(t.date) === sel && (!fa || t.account === fa) && (!fc || t.category === fc) && (!q || t.norm.includes(q) || normText(t.description).includes(q)));
+  $("bkTx").innerHTML = `<thead><tr><th>日付</th><th>口座</th><th style="text-align:left">内容</th><th>金額</th><th>分類</th><th></th></tr></thead><tbody>` + list.map(t =>
+    `<tr><td>${t.date.slice(5)}</td><td>${esc(t.account)}</td><td style="text-align:left;white-space:normal;min-width:140px">${esc(t.description)}</td><td class="${cls(t.amount)}">${Math.round(t.amount).toLocaleString("ja-JP")}</td>
+     <td><select class="f" data-tx="${t.id}" style="padding:4px 6px;font-size:13px;width:auto;${t.category === "未分類" ? "border-color:var(--amber)" : ""}">${CATS.map(c => `<option ${c === t.category ? "selected" : ""}>${c}</option>`).join("")}</select></td>
+     <td><button class="del" data-txdel="${t.id}">×</button></td></tr>`).join("") + "</tbody>";
+  $("bkRules").innerHTML = `<tbody>` + bk.rules.map(r => `<tr><td style="text-align:left">${esc(r.keyword)}</td><td>${esc(r.category)}</td><td><button class="del" data-rule="${esc(r.keyword)}">×</button></td></tr>`).join("") + "</tbody>";
+  // 住まいの収支とつなぐ: 直近（今月を除く）6か月の平均
+  const now = ym(new Date().toISOString().slice(0, 10)), full = months.filter(m => m < now).slice(0, 6);
+  if (full.length) {
+    let inc = 0, liv = 0;
+    for (const m of full) { const c = S[m]?.cats || {}; for (const [k, v] of Object.entries(c)) { if (INCOME_CATS.includes(k) && v > 0) inc += v; else if (k !== "住まい" && v < 0) liv += -v; } }
+    bk.avg = { inc: inc / full.length, liv: liv / full.length, n: full.length };
+    $("bkLinkInfo").textContent = `直近${full.length}か月の平均：給与など ${yen(bk.avg.inc)}、住まい以外の支出 ${yen(bk.avg.liv)}`;
+  } else { bk.avg = null; $("bkLinkInfo").textContent = "先月までの明細がまだありません"; }
+}
+$("bkMonth").onchange = renderBook; $("bkFilterAcct").onchange = renderBook; $("bkFilterCat").onchange = renderBook;
+$("bkSearch").oninput = () => { clearTimeout(rt); rt = setTimeout(renderBook, 200); };
+document.addEventListener("change", async e => {
+  const t = e.target; if (!t.dataset.tx) return;
+  const id = +t.dataset.tx, cat = t.value, tx = bk.tx.find(x => x.id === id);
+  try { const j = await api("tx_update", { id, category: cat });
+    tx.category = cat; tx.manual = true;
+    bk.tx.forEach(x => { if (x.norm === tx.norm && !x.manual) x.category = cat; });
+    const i = bk.rules.findIndex(r => r.keyword === tx.norm); if (i >= 0) bk.rules.splice(i, 1); if (tx.norm) bk.rules.unshift({ keyword: tx.norm, category: cat });
+    toast(j.updated ? `同じ内容の${j.updated}件も「${cat}」にしました` : `「${cat}」にしました。次からも覚えています`); renderBook(); }
+  catch (err) { toast(err.message, 4000); }
+});
+document.addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.txdel) { if (!confirm("この明細を消しますか？")) return; try { await api("tx_remove", { ids: [+b.dataset.txdel] }); bk.tx = bk.tx.filter(x => x.id !== +b.dataset.txdel); renderBook(); } catch (err) { toast(err.message, 4000); } }
+  if (b.dataset.rule) { try { await api("rule_remove", { keyword: b.dataset.rule }); bk.rules = bk.rules.filter(r => r.keyword !== b.dataset.rule); renderBook(); } catch (err) { toast(err.message, 4000); } }
+});
+$("bkDelMonth").onclick = async () => {
+  const m = $("bkMonth").value, a = $("bkFilterAcct").value;
+  if (!a) { toast("先に「口座で絞る」で口座を選んでください"); return; }
+  const ids = bk.tx.filter(t => ym(t.date) === m && t.account === a).map(t => t.id);
+  if (!ids.length || !confirm(`${a} の ${m} の明細 ${ids.length}件を消しますか？`)) return;
+  try { await api("tx_remove", { ids }); bk.tx = bk.tx.filter(t => !ids.includes(t.id)); renderBook(); } catch (err) { toast(err.message, 4000); }
+};
+$("bkLink").onclick = () => {
+  if (!bk.avg) { toast("先月までの明細がまだありません"); return; }
+  const inc = Math.round(bk.avg.inc / 1000) / 10, liv = Math.round(bk.avg.liv / 1000) / 10;
+  if (!confirm(`この案の「世帯の手取り」を${inc}万円/月、「住まい以外の生活費」を${liv}万円/月にしますか？（ボーナス月も平均に入っています）`)) return;
+  P().takehome = inc; P().living = liv; renderForms(); changed(); toast("入れました。「結果」で手元資金の推移が見られます");
+};
 
 // ───────── 起動 ─────────
 function showLogin() { $("app").classList.add("hidden"); $("login").classList.remove("hidden"); }
