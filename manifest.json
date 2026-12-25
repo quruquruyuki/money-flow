@@ -1,6 +1,6 @@
 {
-  "name": "住まいの収支",
-  "short_name": "住まいの収支",
+  "name": "Homeflow",
+  "short_name": "Homeflow",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
