@@ -798,7 +798,7 @@ $("loginForm").onsubmit = async e => {
   e.preventDefault(); $("lMsg").textContent = ""; $("lBtn").disabled = true;
   const { error } = await sb.auth.signInWithPassword({ email: $("lEmail").value.trim(), password: $("lPass").value });
   $("lBtn").disabled = false;
-  if (error) { $("lMsg").textContent = /invalid/i.test(error.message) ? "メールかパスワードが違います" : "ログインできませんでした: " + error.message; return; }
+  if (error) { $("lMsg").textContent = /invalid/i.test(error.message) ? "メールかパスワードが違います" : "ログインできませんでした: " + error.message; window.Motion?.shake($("lMsg").closest("form")||$("lMsg").parentElement); return; }
   $("lPass").value = ""; mode = "user"; showApp();
 };
 $("guest").onclick = () => { mode = "guest"; showApp(); };
